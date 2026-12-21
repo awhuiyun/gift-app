@@ -1,0 +1,4 @@
+.venv/
+.env
+gifts.db
+__pycache__/
