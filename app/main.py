@@ -23,7 +23,7 @@ def get_friend_or_404(friend_id: int, session: Session) -> Friend:
         raise HTTPException(status_code=404, detail="Friend not found")
     return friend
 
-@app.get("/friends", response_model=list[Friend])
+@app.get("/friends", response_model=list[FriendRead])
 def list_friends(session: Session = Depends(get_session)):
     return session.exec(select(Friend)).all()
 
