@@ -1,11 +1,13 @@
 from contextlib import asynccontextmanager
 
+import anthropic
 from fastapi import Depends, FastAPI, HTTPException
 from sqlmodel import Session, select
 
+from .ai import suggest_gifts
 from .db import create_tables, get_session
 from .models import (
-    Friend, FriendCreate, FriendRead,
+    Friend, FriendCreate, FriendRead, GiftSuggestions,
     Note, NoteCreate,
     Occasion, OccasionCreate,
 )
@@ -62,3 +64,13 @@ def add_occasion(friend_id: int, data: OccasionCreate, session: Session = Depend
     session.commit()
     session.refresh(occasion)
     return occasion
+
+@app.post("/friends/{friend_id}/suggestions", response_model=GiftSuggestions)
+def get_gift_suggestions(friend_id: int, session: Session = Depends(get_session)):
+    friend = get_friend_or_404(friend_id, session)
+    try:
+        return GiftSuggestions(suggestions=suggest_gifts(friend))
+    except anthropic.AuthenticationError:
+        raise HTTPException(status_code=502, detail="Claude sign-in is missing or expired")
+    except (anthropic.APIError, RuntimeError) as error:
+        raise HTTPException(status_code=502, detail=f"Claude call failed: {error}")

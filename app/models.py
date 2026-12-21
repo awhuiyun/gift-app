@@ -39,3 +39,6 @@ class FriendRead(SQLModel):
     name: str
     notes: list[Note] = []
     occasions: list[Occasion] = []
+
+class GiftSuggestions(SQLModel):
+    suggestions: str
