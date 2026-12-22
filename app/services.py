@@ -50,11 +50,14 @@ def add_occasion(session: Session, friend_id: int, data: OccasionCreate) -> Occa
     )
 
 
-def suggest_gifts(session: Session, friend_id: int) -> GiftSuggestions:
+def suggest_gifts(
+    session: Session, friend_id: int, occasion: str | None = None, budget: int = 80
+) -> GiftSuggestions:
     """Gift ideas for a friend, from their notes and occasions.
 
     Raise `FriendNotFound` when there is no friend with this id. Errors from
     the Claude call (see `gift_suggestions.py`) pass through unchanged.
     """
     friend = get_friend(session, friend_id)
-    return GiftSuggestions(suggestions=gift_suggestions.suggest_gifts(friend))
+    ideas = gift_suggestions.suggest_gifts(friend, occasion=occasion, budget=budget)
+    return GiftSuggestions(friend=friend.name, ideas=ideas)

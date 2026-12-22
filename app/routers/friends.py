@@ -67,9 +67,16 @@ def add_occasion(friend_id: int, data: OccasionCreate, session: SessionDep):
 
 
 @router.post("/{friend_id}/suggestions", response_model=GiftSuggestions)
-def get_gift_suggestions(friend_id: int, session: SessionDep):
+def get_gift_suggestions(
+    friend_id: int,
+    session: SessionDep,
+    occasion: str | None = None,
+    budget: int = 80,
+):
+    # occasion and budget are not in the path, so FastAPI reads them from the
+    # query string: POST /friends/1/suggestions?occasion=birthday&budget=50
     try:
-        return services.suggest_gifts(session, friend_id)
+        return services.suggest_gifts(session, friend_id, occasion=occasion, budget=budget)
     except services.FriendNotFound:
         raise friend_not_found()
     except gift_suggestions.ClaudeSignInMissing:
