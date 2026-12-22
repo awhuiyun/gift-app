@@ -2,3 +2,6 @@
 .env
 gifts.db
 __pycache__/
+CLAUDE.md
+BUILD_PLAN.md
+walkthroughs/
