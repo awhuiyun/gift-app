@@ -45,4 +45,5 @@ class FriendRead(SQLModel):
 
 
 class GiftSuggestions(SQLModel):
-    suggestions: str
+    friend: str
+    ideas: str
