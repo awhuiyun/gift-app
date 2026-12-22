@@ -3,11 +3,10 @@
 Handles the request and the response only; the work is done in `services.py`.
 """
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session
+from fastapi import APIRouter, HTTPException
 
 from .. import gift_suggestions, services
-from ..db import get_session
+from ..db import SessionDep
 from ..schemas import (
     FriendCreate,
     FriendRead,
@@ -26,12 +25,12 @@ def friend_not_found() -> HTTPException:
 
 
 @router.get("", response_model=list[FriendRead])
-def list_friends(session: Session = Depends(get_session)):
+def list_friends(session: SessionDep):
     return services.list_friends(session)
 
 
 @router.get("/{friend_id}", response_model=FriendRead)
-def get_friend(friend_id: int, session: Session = Depends(get_session)):
+def get_friend(friend_id: int, session: SessionDep):
     try:
         return services.get_friend(session, friend_id)
     except services.FriendNotFound:
@@ -39,12 +38,12 @@ def get_friend(friend_id: int, session: Session = Depends(get_session)):
 
 
 @router.post("", response_model=FriendRead, status_code=201)
-def create_friend(data: FriendCreate, session: Session = Depends(get_session)):
+def create_friend(data: FriendCreate, session: SessionDep):
     return services.create_friend(session, data)
 
 
 @router.delete("/{friend_id}", status_code=204)
-def delete_friend(friend_id: int, session: Session = Depends(get_session)):
+def delete_friend(friend_id: int, session: SessionDep):
     try:
         services.delete_friend(session, friend_id)
     except services.FriendNotFound:
@@ -52,7 +51,7 @@ def delete_friend(friend_id: int, session: Session = Depends(get_session)):
 
 
 @router.post("/{friend_id}/notes", response_model=NoteRead, status_code=201)
-def add_note(friend_id: int, data: NoteCreate, session: Session = Depends(get_session)):
+def add_note(friend_id: int, data: NoteCreate, session: SessionDep):
     try:
         return services.add_note(session, friend_id, data)
     except services.FriendNotFound:
@@ -60,9 +59,7 @@ def add_note(friend_id: int, data: NoteCreate, session: Session = Depends(get_se
 
 
 @router.post("/{friend_id}/occasions", response_model=OccasionRead, status_code=201)
-def add_occasion(
-    friend_id: int, data: OccasionCreate, session: Session = Depends(get_session)
-):
+def add_occasion(friend_id: int, data: OccasionCreate, session: SessionDep):
     try:
         return services.add_occasion(session, friend_id, data)
     except services.FriendNotFound:
@@ -70,7 +67,7 @@ def add_occasion(
 
 
 @router.post("/{friend_id}/suggestions", response_model=GiftSuggestions)
-def get_gift_suggestions(friend_id: int, session: Session = Depends(get_session)):
+def get_gift_suggestions(friend_id: int, session: SessionDep):
     try:
         return services.suggest_gifts(session, friend_id)
     except services.FriendNotFound:
