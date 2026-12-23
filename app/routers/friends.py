@@ -5,7 +5,7 @@ Handles the request and the response only; the work is done in `services.py`.
 
 from fastapi import APIRouter, HTTPException
 
-from .. import gift_suggestions, services
+from .. import services, suggestions
 from ..db import SessionDep
 from ..schemas import (
     FriendCreate,
@@ -67,7 +67,7 @@ def add_occasion(friend_id: int, data: OccasionCreate, session: SessionDep):
 
 
 @router.post("/{friend_id}/suggestions", response_model=GiftSuggestions)
-def get_gift_suggestions(
+def get_suggestions(
     friend_id: int,
     session: SessionDep,
     occasion: str | None = None,
@@ -79,7 +79,7 @@ def get_gift_suggestions(
         return services.suggest_gifts(session, friend_id, occasion=occasion, budget=budget)
     except services.FriendNotFound:
         raise friend_not_found()
-    except gift_suggestions.ClaudeSignInMissing:
+    except suggestions.ClaudeSignInMissing:
         raise HTTPException(status_code=502, detail="Claude sign-in is missing or expired")
-    except gift_suggestions.SuggestionFailed as error:
+    except suggestions.SuggestionFailed as error:
         raise HTTPException(status_code=502, detail=f"Claude call failed: {error}")

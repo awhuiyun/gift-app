@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from sqlmodel import Session
 
-from . import gift_suggestions, repository
+from . import repository, suggestions
 from .models import Friend, Note, Occasion
 from .schemas import FriendCreate, GiftSuggestions, NoteCreate, OccasionCreate
 
@@ -56,8 +56,8 @@ def suggest_gifts(
     """Gift ideas for a friend, from their notes and occasions.
 
     Raise `FriendNotFound` when there is no friend with this id. Errors from
-    the Claude call (see `gift_suggestions.py`) pass through unchanged.
+    the Claude call (see `suggestions.py`) pass through unchanged.
     """
     friend = get_friend(session, friend_id)
-    ideas = gift_suggestions.suggest_gifts(friend, occasion=occasion, budget=budget)
+    ideas = suggestions.suggest_gifts(friend, occasion=occasion, budget=budget)
     return GiftSuggestions(friend=friend.name, ideas=ideas)
