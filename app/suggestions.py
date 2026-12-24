@@ -3,6 +3,7 @@
 Only this file knows that Claude is what writes the suggestions. Changing the
 model, the prompt or the provider would change this file and nothing else.
 """
+import json
 
 import anthropic
 
@@ -11,15 +12,40 @@ from pydantic import ValidationError
 
 from . import config  # noqa: F401  (loads .env before the client is built)
 from .models import Friend
+from .products import search_products
 from .schemas import GiftIdea
 
 MODEL = "claude-opus-5-5"
+
+MAX_ROUNDS = 5
 
 SYSTEM_PROMPT = """You help someone pick thoughtful gifts for their friends.
 You get the notes they have jotted down about one friend over time.
 Suggest gifts that clearly connect to something in those notes, and say which note
 each idea comes from. Stay within the budget, in Singapore dollars.
-Prefer things that can be bought or booked in Singapore."""
+Prefer things that can be bought or booked in Singapore.
+Use the search_products tool to find real products and prices. When an idea matches
+a product, use that product's exact name and price. If nothing fits, you can still
+suggest the idea with an estimated price and no product."""
+
+SEARCH_TOOL = {
+    "name": "search_products",
+    "description": (
+        "Search a catalog of gifts sold in Singapore. Returns up to 5 products with "
+        "their name and price in SGD, or an empty list. Use one or two plain keywords "
+        "per search, like 'coffee', 'japan' or 'housewarming'."
+    ),
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "description": "One or two keywords"},
+            "max_price_sgd": {"type": "number", "description": "Highest price to include"},
+        },
+        "required": ["query", "max_price_sgd"],
+        "additionalProperties": False,
+    },
+}
 
 class GiftIdeas(SQLModel):
     """The shape Claude must answer in"""
@@ -52,19 +78,19 @@ Budget: up to S${budget}
 
 Suggest 5 gift ideas."""
 
-
-def suggest_gifts(
-        friend: Friend, occasion: str | None = None, budget: int = 80
-    ) -> list[GiftIdea]:
-    """Raise `ClaudeSignInMissing` or `SuggestionFailed` when no ideas come back."""
+def ask_claude(messages: list) -> anthropic.types.beta.BetaMessage:
+    """One API call. Raise `ClaudeSignInMissing` or `SuggestionFailed` if it fails."""
     try:
-        response = client.beta.messages.parse(
+        return client.beta.messages.create(
             model=MODEL,
             max_tokens=4000,
             system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": build_prompt(friend, occasion, budget)}],
-            output_format=GiftIdeas,
-            output_config={"effort": "low"},
+            messages=messages,
+            tools=[SEARCH_TOOL],
+            output_config={
+                "effort": "low",
+                "format": {"type": "json_schema", "schema": anthropic.transform_schema(GiftIdeas)},
+            },
             # If the model declines a request, retry it once on a fallback model.
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
@@ -74,12 +100,41 @@ def suggest_gifts(
         raise ClaudeSignInMissing from error
     except anthropic.APIError as error:
         raise SuggestionFailed(str(error)) from error
-    except ValidationError as error:
-        raise SuggestionFailed("Claude's reply was cut off or didn't fit the shape.") from error
+
+def run_searches(response: anthropic.types.beta.BetaMessage) -> list[dict]:
+    """Run every search Claude asked for, and return the results to send back."""
+    results = []
+    for block in response.content:
+        if block.type == "tool_use":
+            print(f"  search: {block.input}")
+            products = search_products(**block.input)
+            results.append(
+                {"type": "tool_result", "tool_use_id": block.id, "content": json.dumps(products)}
+            )
+    return results
+
+def suggest_gifts(
+    friend: Friend, occasion: str | None = None, budget: int = 80
+) -> list[GiftIdea]:
+    """Raise `ClaudeSignInMissing` or `SuggestionFailed` when no ideas come back."""
+    messages = [{"role": "user", "content": build_prompt(friend, occasion, budget)}]
+
+    for _ in range(MAX_ROUNDS):
+        response = ask_claude(messages)
+        if response.stop_reason != "tool_use":
+            break
+        messages.append({"role": "assistant", "content": response.content})
+        messages.append({"role": "user", "content": run_searches(response)})
+    else:
+        raise SuggestionFailed(f"Still searching after {MAX_ROUNDS} rounds, so I stopped.")
 
     if response.stop_reason == "refusal":
         raise SuggestionFailed("The model declined this one. Try rewording the notes.")
-    if response.parsed_output is None:
-        raise SuggestionFailed(f"No ideas came back (stop reason: {response.stop_reason}).")
-    
-    return response.parsed_output.ideas
+    if response.stop_reason != "end_turn":
+        raise SuggestionFailed(f"No usable ideas (stop reason: {response.stop_reason}).")
+
+    texts = [block.text for block in response.content if block.type == "text"]
+    try:
+        return GiftIdeas.model_validate_json(texts[-1]).ideas
+    except (IndexError, ValidationError) as error:
+        raise SuggestionFailed("Claude's reply didn't fit the shape.") from error
