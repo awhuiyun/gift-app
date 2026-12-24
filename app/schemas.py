@@ -5,7 +5,7 @@ The database tables are in `models.py`.
 
 from datetime import date, datetime
 
-from sqlmodel import SQLModel
+from sqlmodel import Field, SQLModel
 
 
 # Request shapes (no id, no friend_id: those come from the URL or the database).
@@ -43,7 +43,15 @@ class FriendRead(SQLModel):
     notes: list[NoteRead] = []
     occasions: list[OccasionRead] = []
 
+class GiftIdea(SQLModel):
+    gift: str = Field(description="Short name of the gift")
+    why: str = Field(description="One sentence on why it suits this friend")
+    based_on_note: str = Field(description="The note this idea comes from, quoted exactly")
+    price_sgd: float = Field(description="Price in Singapore dollars")
+    product: str | None = Field(
+        description="Exact product name from search_products, or null if the price is an estimate"
+    )
 
 class GiftSuggestions(SQLModel):
     friend: str
-    ideas: str
+    ideas: list[GiftIdea]
